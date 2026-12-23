@@ -115,7 +115,7 @@ final class KeyboardView: UIView {
     private let candidateStack = UIStackView()
     private let keyArea = UIStackView()
 
-    private var layer: Layer = .letters
+    private var activeLayer: Layer = .letters
     private var shiftOn = false
     private var chinese = true
     private var engineState: KeyboardEngineState = .loading
@@ -344,7 +344,7 @@ final class KeyboardView: UIView {
             keyArea.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        switch layer {
+        switch activeLayer {
         case .letters: buildLetterRows()
         case .numbers: buildNumberRows()
         case .symbols: buildSymbolRows()
@@ -414,7 +414,7 @@ final class KeyboardView: UIView {
         let row = makeRow()
         addKey("符号", to: row, style: .special, fontSize: 15, weight: .medium) { [weak self] in
             guard let self else { return }
-            self.layer = .symbols
+            self.activeLayer = .symbols
             self.rebuildKeys()
         }
         for char in ["。", "，", "、", "？", "！", "…", "~"] {
@@ -447,7 +447,7 @@ final class KeyboardView: UIView {
         let row = makeRow()
         addKey("123", to: row, style: .special, fontSize: 16, weight: .medium) { [weak self] in
             guard let self else { return }
-            self.layer = .numbers
+            self.activeLayer = .numbers
             self.rebuildKeys()
         }
         for char in ["。", "，", "、", "？", "！", "…", "~"] {
@@ -481,11 +481,11 @@ final class KeyboardView: UIView {
         }, for: .touchUpInside)
         row.addArrangedSubview(globe)
 
-        let layerTitle = layer == .letters ? "123" : "ABC"
+        let layerTitle = activeLayer == .letters ? "123" : "ABC"
         let layerButton = KeyButton(title: layerTitle, style: .special, fontSize: 15, weight: .semibold, fixedWidth: 48)
         layerButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.layer = self.layer == .letters ? .numbers : .letters
+            self.activeLayer = self.activeLayer == .letters ? .numbers : .letters
             self.shiftOn = false
             self.rebuildKeys()
         }, for: .touchUpInside)
