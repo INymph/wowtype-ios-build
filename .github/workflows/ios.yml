@@ -1,0 +1,139 @@
+name: WowType iOS
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "ios/**"
+      - "core/src/**"
+      - "core/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "core/src/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DATA_URL: https://github.com/Gloridust/WowType/releases/download/v0.7.18/wowtype-data-rime-ice-2026.12.04.8.tar.gz
+  DATA_SHA256: 9339e79d2192d85720e66c17ad24f10f46b7cdf9e743b3a28014f1eb5144a780
+
+jobs:
+  core-tests:
+    name: Rust core smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test the engine without desktop features
+        run: cargo test --locked --release -p wowtype-core --no-default-features --lib
+
+  ios-ipa:
+    name: Build unsigned iOS IPA
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain information
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo --version
+          xcodebuild -version
+          xcodebuild -showsdks
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+
+      - name: Compile the Rust core for iPhone (arm64)
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p wowtype-core --no-default-features --target aarch64-apple-ios
+          ls -lh target/aarch64-apple-ios/release/libwowtype_core.a
+          file target/aarch64-apple-ios/release/libwowtype_core.a
+
+      - name: Prepare pinned offline lexicon and memory-mapped cache
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/wowtype-data"
+          mkdir -p "$DATA"
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/wowtype-data.tar.gz" "$DATA_URL"
+          echo "$DATA_SHA256  $RUNNER_TEMP/wowtype-data.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/wowtype-data.tar.gz" -C "$DATA" lexicon.tsv english.txt LICENSE SOURCE.txt DATA-MANIFEST
+          cargo run --locked --release -p wowtype-core --no-default-features --bin wowtype-cache -- "$DATA/lexicon.tsv"
+          mkdir -p ios/Resources/Keyboard
+          cp -p "$DATA/lexicon.tsv" "$DATA/lexicon.tsv.wcache" "$DATA/english.txt" ios/Resources/Keyboard/
+          cp "$DATA/LICENSE" ios/Resources/Keyboard/RIME-ICE-LICENSE.txt
+          cp "$DATA/SOURCE.txt" ios/Resources/Keyboard/RIME-ICE-SOURCE.txt
+          cp "$DATA/DATA-MANIFEST" ios/Resources/Keyboard/DATA-MANIFEST.txt
+          ls -lh ios/Resources/Keyboard
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          ls -la WowType.xcodeproj
+
+      - name: Archive unsigned WowType.app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/WowType.xcodeproj \
+            -scheme WowType \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/WowType.xcarchive" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            archive
+
+      - name: Package and verify IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/WowType.xcarchive/Products/Applications/WowType.app"
+          test -d "$APP"
+          test -x "$APP/WowType"
+          test -x "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
+          test -f "$APP/WowTypeKeyboard.appex/lexicon.tsv"
+          test -f "$APP/WowTypeKeyboard.appex/lexicon.tsv.wcache"
+          test -f "$APP/WowTypeKeyboard.appex/english.txt"
+          rm -rf "$APP/_CodeSignature" "$APP/WowTypeKeyboard.appex/_CodeSignature"
+          mkdir -p dist Payload
+          rm -rf Payload/WowType.app
+          cp -Rp "$APP" Payload/WowType.app
+          zip -qry -y dist/WowType-iOS-16.6-unsigned.ipa Payload
+          rm -rf Payload
+
+          echo "--- binaries ---"
+          file "$APP/WowType" "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
+          lipo -info "$APP/WowType" "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
+          echo "--- deployment target ---"
+          vtool -show-build "$APP/WowTypeKeyboard.appex/WowTypeKeyboard" | head -25
+          echo "--- bundle identifiers / extension ---"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/WowTypeKeyboard.appex/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APP/WowTypeKeyboard.appex/Info.plist"
+          echo "--- signature (expected: unsigned/ad-hoc) ---"
+          codesign -dv --verbose=2 "$APP" 2>&1 || true
+          echo "--- package integrity ---"
+          unzip -tq dist/WowType-iOS-16.6-unsigned.ipa
+          ls -lh dist/WowType-iOS-16.6-unsigned.ipa
+          shasum -a 256 dist/WowType-iOS-16.6-unsigned.ipa | tee dist/WowType-iOS-16.6-unsigned.ipa.sha256
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: WowType-iOS-16.6-unsigned
+          path: |
+            dist/WowType-iOS-16.6-unsigned.ipa
+            dist/WowType-iOS-16.6-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

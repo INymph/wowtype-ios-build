@@ -1,0 +1,73 @@
+name: WowType
+options:
+  bundleIdPrefix: app.wowtype
+  deploymentTarget:
+    iOS: "16.6"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.6"
+    ENABLE_BITCODE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  WowType:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Resources/App
+    dependencies:
+      - target: WowTypeKeyboard
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wowtype.ios
+        PRODUCT_NAME: WowType
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        ONLY_ACTIVE_ARCH: NO
+        MARKETING_VERSION: "0.7.18"
+        CURRENT_PROJECT_VERSION: "1"
+  WowTypeKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Keyboard
+      - path: Shared
+        excludes:
+          - CWowtype
+      - path: Resources/Keyboard
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wowtype.ios.keyboard
+        PRODUCT_NAME: WowTypeKeyboard
+        INFOPLIST_FILE: Keyboard/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        ONLY_ACTIVE_ARCH: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: NO
+        SWIFT_INCLUDE_PATHS:
+          - "$(SRCROOT)/Vendor/CWowtype"
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lwowtype_core"
+          - "-liconv"
+        MARKETING_VERSION: "0.7.18"
+        CURRENT_PROJECT_VERSION: "1"
