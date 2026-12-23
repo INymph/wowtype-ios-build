@@ -100,11 +100,11 @@ jobs:
           APP="$RUNNER_TEMP/WowType.xcarchive/Products/Applications/WowType.app"
           test -d "$APP"
           test -x "$APP/WowType"
-          test -x "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
-          test -f "$APP/WowTypeKeyboard.appex/lexicon.tsv"
-          test -f "$APP/WowTypeKeyboard.appex/lexicon.tsv.wcache"
-          test -f "$APP/WowTypeKeyboard.appex/english.txt"
-          rm -rf "$APP/_CodeSignature" "$APP/WowTypeKeyboard.appex/_CodeSignature"
+          test -x "$APP/PlugIns/WowTypeKeyboard.appex/WowTypeKeyboard"
+          test -f "$APP/PlugIns/WowTypeKeyboard.appex/lexicon.tsv"
+          test -f "$APP/PlugIns/WowTypeKeyboard.appex/lexicon.tsv.wcache"
+          test -f "$APP/PlugIns/WowTypeKeyboard.appex/english.txt"
+          rm -rf "$APP/_CodeSignature" "$APP/PlugIns/WowTypeKeyboard.appex/_CodeSignature"
           mkdir -p dist Payload
           rm -rf Payload/WowType.app
           cp -Rp "$APP" Payload/WowType.app
@@ -112,14 +112,14 @@ jobs:
           rm -rf Payload
 
           echo "--- binaries ---"
-          file "$APP/WowType" "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
-          lipo -info "$APP/WowType" "$APP/WowTypeKeyboard.appex/WowTypeKeyboard"
+          file "$APP/WowType" "$APP/PlugIns/WowTypeKeyboard.appex/WowTypeKeyboard"
+          lipo -info "$APP/WowType" "$APP/PlugIns/WowTypeKeyboard.appex/WowTypeKeyboard"
           echo "--- deployment target ---"
-          vtool -show-build "$APP/WowTypeKeyboard.appex/WowTypeKeyboard" | head -25
+          vtool -show-build "$APP/PlugIns/WowTypeKeyboard.appex/WowTypeKeyboard" | head -25
           echo "--- bundle identifiers / extension ---"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/WowTypeKeyboard.appex/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APP/WowTypeKeyboard.appex/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/PlugIns/WowTypeKeyboard.appex/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$APP/PlugIns/WowTypeKeyboard.appex/Info.plist"
           echo "--- signature (expected: unsigned/ad-hoc) ---"
           codesign -dv --verbose=2 "$APP" 2>&1 || true
           echo "--- package integrity ---"
